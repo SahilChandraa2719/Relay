@@ -1,0 +1,6 @@
+{
+  "name": "Relay",
+  "description": "Private, uncensored social network with end-to-end encrypted instant messaging, media sharing, real-time notifications, creator dashboard, and built-in AI assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
