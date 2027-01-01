@@ -266,15 +266,21 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isUidInConversationId(conversationId) {
+      let parts = conversationId.split('__');
+      return parts.size() == 2 && (parts[0] == request.auth.uid || parts[1] == request.auth.uid);
+    }
+
     function isConversationParticipant(conversationId) {
-      let conv = get(/databases/$(database)/documents/conversations/$(conversationId)).data;
-      return conv.participantA == request.auth.uid || conv.participantB == request.auth.uid;
+      return exists(/databases/$(database)/documents/conversations/$(conversationId))
+        && (get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantA == request.auth.uid
+            || get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantB == request.auth.uid);
     }
 
     // --- 1. Public User Profiles (NO PII) ---
     match /users_public/{userId} {
       allow get: if isSignedIn() && isValidId(userId)
-        && (existing().isDiscoverable == true || isOwner(userId));
+        && (isOwner(userId) || (resource != null && existing().isDiscoverable == true));
       allow list: if isSignedIn()
         && (existing().isDiscoverable == true || existing().userId == request.auth.uid);
       allow create: if isVerified() && isValidId(userId) && isOwner(userId)
@@ -332,7 +338,7 @@ service cloud.firestore {
     // --- 3. Social Posts ---
     match /posts/{postId} {
       allow get: if isSignedIn() && isValidId(postId)
-        && (existing().visibility == 'public' || existing().authorId == request.auth.uid);
+        && (resource != null && (existing().visibility == 'public' || existing().authorId == request.auth.uid));
       allow list: if isSignedIn()
         && (existing().visibility == 'public' || existing().authorId == request.auth.uid);
       allow create: if isVerified() && isValidId(postId)
@@ -432,7 +438,10 @@ service cloud.firestore {
     // --- 5. Follows ---
     match /follows/{followId} {
       allow get: if isSignedIn() && isValidCompositeId(followId)
-        && (existing().followerId == request.auth.uid || existing().followingId == request.auth.uid);
+        && (
+          (resource == null && (followId.matches('^' + request.auth.uid + '_.*') || followId.matches('^.*_' + request.auth.uid + '$')))
+          || (resource != null && (existing().followerId == request.auth.uid || existing().followingId == request.auth.uid))
+        );
       allow list: if isSignedIn()
         && (existing().followerId == request.auth.uid || existing().followingId == request.auth.uid);
       allow create: if isVerified() && isValidCompositeId(followId)
@@ -448,11 +457,15 @@ service cloud.firestore {
     // --- 6. End-to-End Encrypted Conversations ---
     match /conversations/{conversationId} {
       allow get: if isSignedIn() && isValidCompositeId(conversationId)
-        && (existing().participantA == request.auth.uid || existing().participantB == request.auth.uid);
+        && (
+          (resource == null && isUidInConversationId(conversationId))
+          || (resource != null && (existing().participantA == request.auth.uid || existing().participantB == request.auth.uid))
+        );
       allow list: if isSignedIn()
         && (existing().participantA == request.auth.uid || existing().participantB == request.auth.uid);
       allow create: if isVerified() && isValidCompositeId(conversationId)
         && isValidConversation(incoming(), conversationId)
+        && isUidInConversationId(conversationId)
         && (incoming().participantA == request.auth.uid || incoming().participantB == request.auth.uid)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -489,7 +502,7 @@ service cloud.firestore {
     // --- 7. Real-Time Notifications (Recipient Scoped) ---
     match /notifications/{notificationId} {
       allow get: if isSignedIn() && isValidId(notificationId)
-        && existing().recipientId == request.auth.uid;
+        && (resource != null && existing().recipientId == request.auth.uid);
       allow list: if isSignedIn()
         && existing().recipientId == request.auth.uid;
       allow create: if isVerified() && isValidId(notificationId)

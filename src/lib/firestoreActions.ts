@@ -358,9 +358,17 @@ export async function ensureConversation(
   const conversationId = makeConversationId(currentUserId, peerUserId);
   const convRef = doc(db, 'conversations', conversationId);
   const [participantA, participantB] = [currentUserId, peerUserId].sort();
+
+  let existsAlready = false;
   try {
     const snap = await getDoc(convRef);
-    if (!snap.exists()) {
+    existsAlready = snap.exists();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `conversations/${conversationId}`);
+  }
+
+  if (!existsAlready) {
+    try {
       await setDoc(convRef, {
         conversationId,
         participantA,
@@ -371,11 +379,12 @@ export async function ensureConversation(
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `conversations/${conversationId}`);
     }
-    return conversationId;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `conversations/${conversationId}`);
   }
+
+  return conversationId;
 }
 
 export async function sendEncryptedMessage(params: {
